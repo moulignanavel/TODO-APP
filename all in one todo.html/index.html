@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Professional Todo App</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<style>
+/* ---------------- BASE STYLES ---------------- */
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+    font-family: Arial, sans-serif;
+}
+
+body {
+    min-height: 100vh;
+    background: linear-gradient(135deg, #667eea, #764ba2);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    transition: background 0.3s;
+}
+
+body.dark-mode {
+    background: linear-gradient(135deg, #222831, #393e46);
+    color: #eee;
+}
+
+.container {
+    background: #fff;
+    width: 90%;
+    max-width: 500px;
+    padding: 25px;
+    border-radius: 12px;
+    box-shadow: 0 10px 25px rgba(0,0,0,0.2);
+    transition: background 0.3s, color 0.3s;
+}
+
+body.dark-mode .container {
+    background: #333;
+    color: #eee;
+}
+
+h1 {
+    text-align: center;
+    margin-bottom: 15px;
+}
+
+.input-box {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 15px;
+}
+
+input {
+    flex: 1;
+    padding: 10px;
+    border-radius: 8px;
+    border: 1px solid #ccc;
+    transition: background 0.3s, color 0.3s;
+}
+
+body.dark-mode input {
+    background: #555;
+    color: #eee;
+    border: 1px solid #888;
+}
+
+button {
+    padding: 10px 15px;
+    border: none;
+    border-radius: 8px;
+    background: #667eea;
+    color: #fff;
+    cursor: pointer;
+    transition: 0.3s;
+}
+
+button:hover {
+    background: #5a67d8;
+}
+
+ul {
+    list-style: none;
+    margin-top: 15px;
+    min-height: 50px;
+}
+
+li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: #f2f2f2;
+    padding: 10px;
+    border-radius: 8px;
+    margin-bottom: 10px;
+    cursor: grab;
+    transition: background 0.3s;
+}
+
+body.dark-mode li {
+    background: #444;
+}
+
+.task {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex: 1;
+}
+
+.task input[type="checkbox"] {
+    width: 18px;
+    height: 18px;
+    margin: 0;
+    cursor: pointer;
+    accent-color: #667eea;
+}
+
+.task span {
+    line-height: 1.4;
+    display: inline-block;
+}
+
+.task.completed span {
+    text-decoration: line-through;
+    color: gray;
+}
+
+.actions button {
+    margin-left: 5px;
+    font-size: 14px;
+}
+
+.delete {
+    background: #e53e3e;
+}
+
+.filters {
+    display: flex;
+    justify-content: center;
+    gap: 10px;
+    margin-bottom: 15px;
+}
+
+.filters button {
+    background: #ccc;
+    color: #333;
+}
+
+.filters button.active {
+    background: #667eea;
+    color: #fff;
+}
+
+/* Responsive */
+@media (max-width: 500px) {
+    .container { width: 95%; }
+}
+</style>
+</head>
+<body>
+
+<div class="container">
+    <h1>📝Todo App</h1>
+
+    <div class="input-box">
+        <input type="text" id="taskInput" placeholder="Enter your task">
+        <button onclick="addTask()">Add</button>
+        <button onclick="toggleDarkMode()">🌙</button>
+    </div>
+
+    <div class="filters">
+        <button onclick="filterTasks('all')" class="active">All</button>
+        <button onclick="filterTasks('pending')">Pending</button>
+        <button onclick="filterTasks('completed')">Completed</button>
+    </div>
+
+    <ul id="taskList"></ul>
+</div>
+
+<script>
+// ---------------- JS ----------------
+const taskInput = document.getElementById("taskInput");
+const taskList = document.getElementById("taskList");
+let currentFilter = 'all';
+
+document.addEventListener("DOMContentLoaded", loadTasks);
+
+function addTask() {
+    if (!taskInput.value.trim()) return alert("Enter a task");
+    const task = { text: taskInput.value, completed: false };
+    saveTask(task);
+    createTask(task);
+    taskInput.value = "";
+}
+
+function createTask(task) {
+    const li = document.createElement("li");
+    li.draggable = true;
+
+    const taskDiv = document.createElement("div");
+    taskDiv.className = "task";
+
+    const checkbox = document.createElement("input");
+    checkbox.type = "checkbox";
+    checkbox.checked = task.completed;
+
+    const span = document.createElement("span");
+    span.innerText = task.text;
+
+    if (task.completed) taskDiv.classList.add("completed");
+
+    checkbox.onclick = () => {
+        taskDiv.classList.toggle("completed");
+        updateStorage();
+        applyFilter();
+    };
+
+    taskDiv.appendChild(checkbox);
+    taskDiv.appendChild(span);
+
+    const actions = document.createElement("div");
+    const editBtn = document.createElement("button");
+    editBtn.innerText = "Edit";
+    editBtn.onclick = () => {
+        const newText = prompt("Edit task", span.innerText);
+        if (newText) { span.innerText = newText; updateStorage(); }
+    };
+
+    const deleteBtn = document.createElement("button");
+    deleteBtn.innerText = "Delete";
+    deleteBtn.className = "delete";
+    deleteBtn.onclick = () => { li.remove(); updateStorage(); };
+
+    actions.appendChild(editBtn);
+    actions.appendChild(deleteBtn);
+
+    li.appendChild(taskDiv);
+    li.appendChild(actions);
+    taskList.appendChild(li);
+
+    // Drag & Drop
+    li.addEventListener('dragstart', dragStart);
+    li.addEventListener('dragover', dragOver);
+    li.addEventListener('drop', dragDrop);
+    li.addEventListener('dragend', dragEnd);
+}
+
+function saveTask(task) {
+    const tasks = JSON.parse(localStorage.getItem("tasks")) || [];
+    tasks.push(task);
+    localStorage.setItem("tasks", JSON.stringify(tasks));
+}
+
+function loadTasks() {
+    const tasks = JSON.parse(localStorage.getItem("tasks")) || [];
+    tasks.forEach(createTask);
+    applyFilter();
+}
+
+function updateStorage() {
+    const tasks = [];
+    document.querySelectorAll("li").forEach(li => {
+        const span = li.querySelector("span");
+        const checkbox = li.querySelector("input");
+        tasks.push({ text: span.innerText, completed: checkbox.checked });
+    });
+    localStorage.setItem("tasks", JSON.stringify(tasks));
+}
+
+// ---------------- Dark Mode ----------------
+function toggleDarkMode() {
+    document.body.classList.toggle('dark-mode');
+}
+
+// ---------------- Filter ----------------
+function filterTasks(type) {
+    currentFilter = type;
+    document.querySelectorAll('.filters button').forEach(btn => btn.classList.remove('active'));
+    document.querySelector(`.filters button[onclick="filterTasks('${type}')"]`).classList.add('active');
+    applyFilter();
+}
+
+function applyFilter() {
+    document.querySelectorAll("#taskList li").forEach(li => {
+        const completed = li.querySelector("input").checked;
+        li.style.display = (currentFilter === 'all') ? "flex" :
+                           (currentFilter === 'completed' && completed) ? "flex" :
+                           (currentFilter === 'pending' && !completed) ? "flex" : "none";
+    });
+}
+
+// ---------------- Drag & Drop ----------------
+let draggedItem = null;
+function dragStart(e) { draggedItem = this; }
+function dragOver(e) { e.preventDefault(); }
+function dragDrop() {
+    if (this !== draggedItem) {
+        const parent = this.parentNode;
+        parent.insertBefore(draggedItem, this.nextSibling);
+        updateStorage();
+    }
+}
+function dragEnd() { draggedItem = null; }
+</script>
+
+</body>
+</html>
